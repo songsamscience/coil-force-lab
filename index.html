@@ -284,6 +284,22 @@ input[type=range]{cursor:pointer}
 .c-cur{color:var(--cur)!important}.c-push{color:var(--force)!important}.c-pull{color:var(--pull)!important}
 .dm-ang,.dm-comm,.dm-opts{margin-top:10px}
 .guidebar{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:0 0 10px}
+/* 일시정지 ‘생각해 보기’ 카드 — 넓은 화면은 장면 오른쪽 아래에 띄우고(전원 장치는 왼쪽 아래), 좁은 화면은 장면 바로 아래에 놓는다 */
+.lab-deep .bench{position:relative}
+.dm-think{display:flex;flex-direction:column;gap:8px;padding:10px 12px;border:1px solid var(--line-2);border-radius:var(--r-2);background:var(--surface-1);box-shadow:var(--shadow-2);font-size:14px;line-height:1.5;color:var(--text-1)}
+.dm-think[hidden]{display:none}
+.dm-think p{margin:0}
+.dm-think .th-h{display:flex;align-items:center;gap:6px;font:800 13px/1 var(--font-ui);color:var(--text-2)}
+.dm-think .th-h svg.ic{width:15px;height:15px}
+.dm-think .th-q.ok{color:var(--ok);font-weight:700}.dm-think .th-q.bad{color:var(--warn);font-weight:700}
+.th-row{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.th-row .btn.primary{margin-left:auto}
+.th-pick[aria-pressed="true"]{border-color:var(--text-1);font-weight:800}
+.th-pick:disabled{opacity:1;cursor:default}.th-pick:disabled:not(.right-ans):not([aria-pressed="true"]){opacity:.45}
+.th-pick.right-ans{border-color:var(--ok);box-shadow:inset 0 0 0 2px var(--ok)}
+@media (min-width:861px){.dm-think{position:absolute;right:12px;bottom:calc(var(--dm-sh,64px) + 12px);width:min(470px,calc(100% - 250px));z-index:3}}
+@media (max-width:860px){.dm-think{border-radius:0;border-width:1px 0 0;box-shadow:none}.th-row .btn.primary{margin-left:0}}
+@media (max-width:600px){#dmPause span{display:none}#dmPause{width:44px;padding:0;justify-content:center}}
 .guidenav{display:inline-flex;flex-wrap:wrap;gap:6px}
 .steppick{position:relative;display:flex;align-items:center;gap:8px;width:100%;padding:0;border:0;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer}
 .steppick::before{content:'';position:absolute;inset:-9px -10px -6px}
@@ -591,7 +607,7 @@ dialog.drawer.sheet{--lift:0px}
 <script>
 /* ═════════════════ 공통: 도구 · 토큰 색 · 벡터 · 3D 투영 ═════════════════ */
 'use strict';
-const APP_VERSION = '1.5.1', APP_DATE = '2026-11-27';
+const APP_VERSION = '1.6', APP_DATE = '2026-11-27';
 const LAB_NAME = '전류가 흐르는 코일이 받는 힘';
 const NS = 'http://www.w3.org/2000/svg';
 const $ = (s, r = document) => r.querySelector(s);
@@ -3331,11 +3347,11 @@ class DeepMotorLab extends BenchLab {
       key: 'dm', label: '심화 전동기 실험 장면: 왼쪽과 오른쪽 자석 사이에서 코일을 감은 철심(전자석)이 회전축에 꽂혀 돌고, 앞쪽 정류자에 두 브러시가 닿아 있다',
       R: DM.R, Vmax: DM.Vmax, defV: 4, hand: false,
       views: { oblique: [.36, .5], front: [0, .05], top: [0, 1.25] }, box: [[-108, 0, -56], [108, 124, 100]],
-      state: { flip: false, comm: true, slow: true, hold: false, holdU: false, th: DM.th0, om: 0, fv: 'pole', g: 0 },
+      state: { flip: false, comm: true, slow: true, hold: false, holdU: false, pause: false, th: DM.th0, om: 0, fv: 'pole', g: 0 },
       show: { field: true, cur: true, poles: true, grip: false },
     });
     this.spd = 0; this.swapT = 0; this.lastP = 0; this.runT = 0; this.turned = 0; this.recDone = false; this.tw = null;
-    this.stallT = 0; this.assistT = 0; this.assistGap = false; this.holdTip = false;
+    this.stallT = 0; this.assistT = 0; this.assistGap = false; this.holdTip = false; this.pAns = null;
     this.resize();
   }
   /* 휴대폰: 전원 장치를 장면 아래 왼쪽에 둔다 — 위에 두면 집게 전선이 코일 앞을 가로지른다 */
@@ -3369,6 +3385,8 @@ class DeepMotorLab extends BenchLab {
   step(dt) {
     let act = this.stepCam(dt); const s = this.s, th0 = s.th, held = this.held();
     if (this.swapT > 0) { this.swapT = Math.max(0, this.swapT - dt); act = true; }
+    /* 일시정지: 코일과 돌던 기세(om)는 그대로 멈춰 두고, 전류의 흐름(점)만 움직여 방향을 보여 준다 */
+    if (s.pause && !this.mini) { this.stallT = 0; const I = this.current(); if (I > 0) { this.flow += I * 30 * dt; act = true; } return act; }
     /* 시동 보조: 코일이 정류자의 틈(전류가 끊기는 자리)에 멈추면 스스로 출발하지 못한다 — 전류 방향을 바꾼 뒤 이 자리에 서는 일이 있다.
        0.6초 넘게 멈춰 있으면 도는 방향으로 살짝 민다(‘전동기 원리’ 화면의 시동 보조와 같은 손의 도움 — 자기력이 아니다). */
     if (this.assistT > 0) { this.assistT = Math.max(0, this.assistT - dt); act = true; }
@@ -3419,18 +3437,33 @@ class DeepMotorLab extends BenchLab {
     if (this.holdTip) return; this.holdTip = true;
     toast('코일을 잡고 있어서 돌지 않아요. ‘코일 놓기’를 누르면 바뀐 방향으로 돌아요.', { action: '코일 놓기', onAction: () => { if (cur.lab === this) labAct(L => L.setHold(false)); } });
   }
+  /* ── 일시정지 · 생각해 보기 ── 코일을 그 자리에 세워 코일의 극(N·S)과 전류의 방향을 보고, 자석이 코일을 어느 쪽으로 돌리려 할지 먼저 고른다.
+     고르기 전에는 힘 화살표·도는 방향 화살표와 풀이 2~4단계를 숨기고, 고르면 보여 준다. 다시 돌리면 멈추기 전의 기세 그대로 이어서 돈다. */
+  setPause(v) {
+    const s = this.s; s.pause = !!v; this.pAns = null; this.stallT = 0;
+    if (v) { this.tw = null; s.g = 0; }
+    else if (s.hold && !s.holdU) this.setHold(false);                     // 장면 넘기기·원리 보기로 저절로 잡혔던 코일도 함께 놓는다
+    this.changed();
+  }
+  pushDir() { const tq = this.torque(); return Math.abs(tq) > DM.tc ? Math.sign(tq) : 0; }   // 자석이 코일을 돌리려는 쪽(앞에서 볼 때): +1 시계 반대 · −1 시계 · 0 못 돌림
+  askable() { const s = this.s; return !!s.pause && !this.mini && !s.g && s.on && s.V > 0 && !this.inGap() && this.pushDir() !== 0; }
+  askKey() { return `${this.pol()}|${this.Bx()}|${this.s.comm ? 1 : 0}|${this.pushDir()}`; }   // 극·자석·정류자가 바뀌면 다시 묻는다
+  answered() { return !!(this.askable() && this.pAns && this.pAns.key === this.askKey()); }
+  pickDir(d) { if (this.askable()) { this.pAns = { d, key: this.askKey() }; this.changed(); } }
+  passGap() { const s = this.s, d = Math.sign(s.om) || this.turnDir(); s.th = wrapPi(s.th + d * 9 * Math.PI / 180); this.changed(); }   // 틈(±4°)을 넘겨 극이 생긴 자리로
   setComm(v) { this.s.comm = v; this.lastP = 0; this.tw = null; this.swapT = 0; this.changed(); }
   setSlow(v) { this.s.slow = v; this.changed(); }
   setFv(v) { this.s.fv = v; this.changed(); }
   /* 코일을 놓을 때 정류자 틈에 있으면 돌던 기세만큼 살짝 밀어 준다(틈에서는 전류가 끊겨 스스로 출발하지 못한다) */
   setHold(v) { const s = this.s; s.hold = v; s.holdU = v; this.holdTip = false; this.tw = null; this.stallT = 0; s.om = !v && s.on && s.V > 0 && this.inGap() ? this.turnDir() * 4 : 0; this.changed(); }
-  setAngle(deg) { this.tw = null; this.s.hold = true; this.s.om = 0; this.s.th = wrapPi(deg * Math.PI / 180); this.changed(); }
+  setAngle(deg) { this.tw = null; if (!this.s.pause) this.s.hold = true; this.s.om = 0; this.s.th = wrapPi(deg * Math.PI / 180); this.changed(); }
   /* 원리 차례로 보기: g = 0(모두 보기) · 1~4(그 단계의 화살표만) */
-  setGuide(g) { const s = this.s; s.g = clamp(g | 0, 0, 4); if (s.g && !s.on) { s.on = true; this.lastP = 0; } this.changed(); }
+  setGuide(g) { const s = this.s; s.g = clamp(g | 0, 0, 4); if (s.g) s.pause = false; if (s.g && !s.on) { s.on = true; this.lastP = 0; } this.changed(); }
   startGuide() { const s = this.s; this.tw = null; s.hold = true; s.om = 0; s.th = DM.th0; this.setGuide(1); }
   /* 교과서 그림의 장면(척력이 큰 자리 → 인력이 큰 자리 → 전류가 바뀌는 자리)을 도는 방향으로 한 칸씩 */
   nextScene() {
     const s = this.s; if (!s.comm) return;
+    s.pause = false;
     if (!s.on) { s.on = true; this.lastP = 0; }
     const D = this.turnDir(), deg = ((s.th * 180 / Math.PI) % 360 + 360) % 360;
     let bd = 1e9;
@@ -3439,8 +3472,8 @@ class DeepMotorLab extends BenchLab {
     s.hold = true; s.om = 0; this.changed();
   }
   reset() {
-    Object.assign(this.s, { on: false, V: 4, rev: false, flip: false, comm: true, slow: true, hold: false, holdU: false, th: DM.th0, om: 0, fv: 'pole', g: 0 });
-    this.spd = 0; this.tw = null; this.lastP = 0; this.swapT = 0; this.stallT = 0; this.assistT = 0; this.holdTip = false; this.resetRun(); this.changed();
+    Object.assign(this.s, { on: false, V: 4, rev: false, flip: false, comm: true, slow: true, hold: false, holdU: false, pause: false, th: DM.th0, om: 0, fv: 'pole', g: 0 });
+    this.spd = 0; this.tw = null; this.lastP = 0; this.swapT = 0; this.stallT = 0; this.assistT = 0; this.holdTip = false; this.pAns = null; this.resetRun(); this.changed();
   }
   /* ── 입력: 자석 누르기 · 코일 끌어서 돌리기 ── */
   planeAngle(ev) {                                                        // 화면 점 → 회전자 평면(z = 0)에서의 각도
@@ -3452,7 +3485,7 @@ class DeepMotorLab extends BenchLab {
   onAct(act, ev) {
     if (act === 'flip') { this.flipMagnet(); return true; }
     if (act === 'spin') {
-      this.tw = null; this.s.hold = true; this.s.om = 0;
+      this.tw = null; if (!this.s.pause) this.s.hold = true; this.s.om = 0;
       this.drag = { kind: 'spin', a0: this.planeAngle(ev), th0: this.s.th };
       this.svg.setPointerCapture(ev.pointerId); ev.preventDefault(); this.changed(); return true;
     }
@@ -3471,6 +3504,18 @@ class DeepMotorLab extends BenchLab {
     const s = this.s, ph = this.phase(), held = this.held(), rps = Math.abs(this.spd), still = Math.abs(s.om) < .05 && !this.tw, tq = this.torque();
     const can = Math.abs(tq) > DM.tc, dir = this.dirWord(s.comm ? this.turnDir() : Math.sign(tq)), wire = s.fv === 'wire';
     if (s.g && !this.mini) { const st = this.explain().steps[s.g - 1]; return { obs: `${'①②③④'[s.g - 1]} ${st.h}`, ex: st.t.replace(/<[^>]+>/g, '') }; }
+    if (s.pause && !this.mini) {
+      if (ph === 'off' || ph === 'zero') return { obs: '일시정지 — 지금은 전류가 흐르지 않아 코일이 전자석이 아니에요.', ex: '전원을 켜고(전압은 0 V보다 크게) 다시 살펴보세요.' };
+      if (ph === 'gap') return { obs: '일시정지 — 브러시가 정류자의 틈에 닿은 순간이라 전류가 끊겼어요.', ex: '지금은 코일의 극이 없어요. ‘틈 지나기’를 누르면 코일을 조금 돌려 극이 생긴 모습을 볼 수 있어요.' };
+      const dN = this.pushDir();
+      if (!dN) return { obs: '일시정지 — 지금은 척력과 인력이 코일의 축과 한 줄로 놓여 코일을 돌리지 못해요.', ex: '‘계속 돌리기’를 눌러 어떻게 되는지 보세요.' };
+      if (!this.answered()) return { obs: '일시정지 — 코일의 N극·S극과 전류의 방향을 살펴보세요.', ex: '전류가 흐르는 쪽으로 오른손 네 손가락을 감아쥐면 엄지가 코일의 N극을 가리켜요. 코일의 N극은 같은 극 자석에게 밀리고, 다른 극 자석에게 끌려요.' };
+      const w = this.words(), dir = this.dirWord(dN);
+      return {
+        obs: `코일의 N극(${w.nEnd} 끝)은 ${w.nSide} N극에게 밀리고 ${w.sSide} S극에게 끌려 ${deepRo(w.sSide)}, S극 끝은 ${deepRo(w.nSide)} 가요 → 앞에서 볼 때 ${dir}.`,
+        ex: Math.abs(s.om) > .25 && Math.sign(s.om) !== dN ? '지금은 돌던 기세로 반대쪽으로 돌고 있어서, 다시 돌리면 느려졌다가 이쪽으로 돌아요.' : '‘계속 돌리기’를 눌러 정말 그쪽으로 도는지 확인해 보세요.',
+      };
+    }
     if (ph === 'off') return Math.abs(s.om) > .3 ? { obs: '전원을 끄면 코일은 더 이상 전자석이 아니에요.', ex: '돌던 코일은 마찰 때문에 곧 멈춰요.' } : { obs: '전원을 켜면 코일에 전류가 흘러 코일이 전자석(N극·S극)이 돼요.', ex: '★은 코일의 한쪽 끝을 알아보려고 붙인 표시예요 · ‘원리 차례로 보기’를 누르면 처음에 도는 방향을 한 단계씩 풀어 줘요.' };
     if (ph === 'zero') return { obs: '전압이 0 V라 코일에 전류가 흐르지 않아요.', ex: '전압 손잡이를 돌려 보세요.' };
     if (this.assistT > 0 && !held && !this.tw) return this.assistGap
@@ -3493,7 +3538,7 @@ class DeepMotorLab extends BenchLab {
   }
   status() {
     const s = this.s, I = this.current(), p = this.pol(), ph = this.phase(), rps = Math.abs(this.spd);
-    const move = Math.abs(s.om) > .05 ? `앞에서 볼 때 ${this.dirWord(s.om)}으로 1초에 ${rps.toFixed(2)}바퀴 회전` : this.held() ? '코일을 잡고 있음' : '코일이 멈춰 있음';
+    const move = s.pause ? '일시정지' : Math.abs(s.om) > .05 ? `앞에서 볼 때 ${this.dirWord(s.om)}으로 1초에 ${rps.toFixed(2)}바퀴 회전` : this.held() ? '코일을 잡고 있음' : '코일이 멈춰 있음';
     return {
       cond: `전압 ${s.V.toFixed(1)} V · 전류 ${I.toFixed(2)} A · 전류 방향 ${s.rev ? '반대' : '처음'} · N극이 ${s.flip ? '오른쪽' : '왼쪽'} · ${s.comm ? '정류자 있음' : '정류자 없음(고리)'}`,
       state: I > 0 && p ? `코일의 ★ 끝이 ${p > 0 ? 'N' : 'S'}극 · ${ph === 'push' ? '같은 극끼리 가까움(척력이 더 큼)' : ph === 'pull' ? '다른 극끼리 가까움(인력이 더 큼)' : '다른 극끼리 마주 봄'} · ${move}` : `전류가 흐르지 않아 코일이 전자석이 아님 · ${move}`,
@@ -3532,6 +3577,7 @@ class DeepMotorLab extends BenchLab {
         t: '전류 방향이 바뀌지 않아, 코일은 다른 극끼리 마주 보는 자리에서 붙잡혀 멈춰요. 계속 돌리려면 그 순간 전류 방향을 바꿔야 해요.',
       },
     ];
+    if (this.askable() && !this.answered()) for (const i of [1, 2, 3]) { steps[i].t = '먼저 ‘생각해 보기’에서 자석이 코일을 어느 쪽으로 돌리려 할지 골라 보세요.'; steps[i].on = false; }
     return { phase: ph, swap: this.swapT > 0, steps, g: s.g };
   }
   /* ── 그리기 ── */
@@ -3667,8 +3713,10 @@ class DeepMotorLab extends BenchLab {
     const D = new Draw3D(cam, this.uid + '-'), base = [[-108, 0, -56], [108, 12, 100]], y0 = DM.y0, G = this.geom();
     const I = this.current(), p = this.pol(), bx = this.Bx(), live = I > 0 && p !== 0;
     /* 원리 차례로 보기(g): 그 단계에 필요한 것만 그린다 */
-    const g = this.mini ? 0 : s.g, sh = s.show, lay = g
+    /* 일시정지: 코일의 극·전류·자기장은 늘 보이고, 힘·도는 방향 화살표는 ‘생각해 보기’에서 고른 뒤에 보인다 */
+    const g = this.mini ? 0 : s.g, sh = s.show, ask = !this.mini && !g && s.pause, seen = ask && (this.answered() || !this.askable()), lay = g
       ? { cur: g === 1 || g === 4, poles: true, fv: g === 2 || g === 3 ? (s.fv === 'wire' ? 'wire' : 'pole') : 'none', field: g === 2 || g === 3, arc: g === 3, grip: g === 1 }
+      : ask ? { cur: true, poles: true, fv: seen ? (s.fv === 'none' ? 'pole' : s.fv) : 'none', field: true, arc: seen, grip: sh.grip }
       : { cur: sh.cur, poles: sh.poles, fv: s.fv, field: sh.field, arc: true, grip: sh.grip };
     this.softShadow(D, base); drawBase(D, base);
     this.drawTerminals(D, [[-66, 88, -DM.bpx, DM.zc], [66, 88, DM.bpx, DM.zc]]);
@@ -3744,7 +3792,7 @@ class DeepMotorLab extends BenchLab {
       }
     }
     /* 도는 방향(실선) · 잡고 있을 때 놓으면 도는 방향(점선) */
-    const tq = this.torque(), mov = Math.abs(s.om) > .25, Dn = mov ? Math.sign(s.om) : (Math.abs(tq) > DM.tc ? Math.sign(tq) : 0);
+    const tq = this.torque(), mov = !ask && Math.abs(s.om) > .25, Dn = mov ? Math.sign(s.om) : (Math.abs(tq) > DM.tc ? Math.sign(tq) : 0);
     if (Dn && lay.arc) {
       const col = T('--text-1'), R = DM.La + 3.6;
       for (const k of [0, Math.PI]) {
@@ -3766,6 +3814,7 @@ class DeepMotorLab extends BenchLab {
       }
       if (this.swapT > 0 || gapNow) pill(gapNow ? '브러시가 정류자의 틈에 닿은 순간 · 전류가 끊겨요' : '정류자가 전류 방향을 바꿨어요 → 코일의 극이 바뀜', T('--cur'));
       else if (g) pill(`${'①②③④'[g - 1]} ${g === 2 && s.fv === 'wire' ? '도선이 받는 힘으로 보면' : DEEP_STEPS[g - 1]}`, T('--text-2'));
+      else if (ask) pill('일시정지 · 코일의 극과 전류의 방향을 보세요', T('--text-2'));
       else D.labelAt({ x: tx, y: ty + 3 }, this.held() ? '코일을 잡고 있어요' : s.slow && Math.abs(s.om) > .05 ? `천천히 보는 중 · 실제로는 1초에 ${Math.abs(this.spd).toFixed(2)}바퀴` : `1초에 ${Math.abs(this.spd).toFixed(2)}바퀴`, 'readout', 'middle');
     }
     let body = D.svg() + this.drawSupply([[-66, 31, 88], [66, 31, 88]]);
@@ -3807,9 +3856,10 @@ function buildDeep() {
     </div>
     <div class="panel-foot"><div class="foot-row"><button class="btn ghost small" id="labReset">${icon('reset')}<span>처음으로</span></button></div></div>`;
   $('#main').innerHTML = labShell('deep', {
-    tools: powerTools(`<button class="tool" id="tFlip" title="두 자석의 N극·S극 위치를 바꿔요 (M) · 장면의 자석을 눌러도 돼요">${icon('magnet')}<span>자석 바꾸기</span></button>`) + viewSeg(['oblique', 'front', 'top'], ['비스듬히', '앞', '위']),
+    tools: powerTools(`<button class="tool" id="tFlip" title="두 자석의 N극·S극 위치를 바꿔요 (M) · 장면의 자석을 눌러도 돼요">${icon('magnet')}<span>자석 바꾸기</span></button><button class="tool" id="dmPause" aria-pressed="false" aria-label="일시정지" title="코일을 그 자리에 멈춰 세우고 코일의 극과 전류의 방향을 살펴봐요 (P)">${icon('pause')}<span>일시정지</span></button>`) + viewSeg(['oblique', 'front', 'top'], ['비스듬히', '앞', '위']),
     panel, panelLabel: '전원 장치 · 장면 풀이 · 예측 기록', ar: narrow ? '1 / 1' : '5 / 4',
   });
+  $('#stage').insertAdjacentHTML('afterend', '<div class="dm-think" id="dmThink" role="group" aria-label="생각해 보기" hidden></div>');   // 일시정지 때 뜨는 ‘생각해 보기’ 카드
   mountLab('deep', (h, st) => new DeepMotorLab(h, { state: st, view: narrow ? 'front' : undefined, onChange: onLabChange, onRecord: deepRecord }));   // 휴대폰은 교과서 그림과 같은 앞 시점으로 시작
   renderDeepTable(); syncPanel();
 }
@@ -3830,8 +3880,34 @@ function deepRecord(r) {
   row.dir = r.dir; store.set('records', records); renderDeepTable(r.key);
   if (row.pred) { const ok = row.pred === r.dir; announce(ok ? '예측이 맞았어요' : '예측과 달라요'); toast(ok ? '예측이 맞았어요! 다른 조건도 예측해 보세요.' : '예측과 달랐어요. 코일의 N극이 어디에 생기고 어느 쪽으로 밀리는지 다시 살펴보세요.'); }
 }
+/* 일시정지 때의 ‘생각해 보기’ 카드: 지금 자세에서 자석이 코일을 어느 쪽으로 돌리려 할지 고르기 → 맞았는지 · 다시 돌리기 */
+function deepThink(L) {
+  const s = L.s; if (!s.pause || s.g) return '';
+  const head = `<p class="th-h">${icon('pause')}<b>생각해 보기</b></p>`, go = `<button class="btn small primary" id="dmResume">${icon('play')}<span>계속 돌리기</span></button>`;
+  if (!s.on || s.V === 0) return `${head}<p class="th-q">전류가 흐르지 않아 코일이 전자석이 아니에요. 전원을 켜고 다시 살펴보세요.</p><div class="th-row">${go}</div>`;
+  if (L.inGap()) return `${head}<p class="th-q">정류자의 틈이라 전류가 끊긴 순간이에요 — 지금은 코일의 극이 없어요.</p><div class="th-row"><button class="btn small" id="dmPassGap">${icon('spin')}<span>틈 지나기</span></button>${go}</div>`;
+  const dN = L.pushDir();
+  if (!dN) return `${head}<p class="th-q">지금은 힘이 코일의 축과 한 줄이라 코일을 돌리지 못해요.</p><div class="th-row">${go}</div>`;
+  const a = L.answered() ? L.pAns.d : 0;
+  const pick = (d, txt) => `<button class="btn small th-pick${a && d === dN ? ' right-ans' : ''}" data-dmpick="${d}" aria-pressed="${a === d}"${a ? ' disabled' : ''}>${txt}</button>`;
+  const q = !a ? '<p class="th-q">코일의 극과 전류의 방향을 보고, 자석이 코일을 <b>어느 쪽으로 돌리려 할지</b> 골라 보세요.</p>'
+    : a === dN ? `<p class="th-q ok">맞아요 — 앞에서 볼 때 ${L.dirWord(dN)}으로 돌려요. 힘 화살표를 보세요.</p>`
+      : `<p class="th-q bad">아쉬워요 — 자석은 코일을 ${L.dirWord(dN)}으로 돌려요. 힘 화살표를 보세요.</p>`;
+  return `${head}${q}<div class="th-row">${pick(-1, '↻ 시계 방향')}${pick(1, '↺ 시계 반대 방향')}${go}</div>`;
+}
 function syncDeep() {
   const L = cur.lab; if (!(L instanceof DeepMotorLab)) return; const s = L.s;
+  const pb = $('#dmPause'); if (pb) { pb.setAttribute('aria-pressed', !!s.pause); const ic = s.pause ? 'play' : 'pause'; if (pb.dataset.ic !== ic) { pb.dataset.ic = ic; pb.innerHTML = `${icon(ic)}<span>${s.pause ? '계속 돌리기' : '일시정지'}</span>`; pb.setAttribute('aria-label', s.pause ? '계속 돌리기' : '일시정지'); } }
+  const tk = $('#dmThink');
+  if (tk) {
+    const h = deepThink(L); tk.hidden = !h;
+    if (h && tk.dataset.h !== h) {
+      const ae = document.activeElement, f = ae && tk.contains(ae) ? (ae.dataset.dmpick ? `[data-dmpick="${ae.dataset.dmpick}"]` : ae.id ? '#' + ae.id : null) : null;
+      tk.dataset.h = h; tk.innerHTML = h;
+      const b = f && tk.querySelector(f); if (b && !b.disabled) b.focus({ preventScroll: true }); else if (f) { const r = tk.querySelector('#dmResume'); if (r) r.focus({ preventScroll: true }); }
+    }
+    const st = $('#status'); if (st) tk.parentElement.style.setProperty('--dm-sh', st.offsetHeight + 'px');   // 넓은 화면: 관찰 칸 바로 위, 장면 오른쪽 아래에 띄운다
+  }
   setT($('#mX'), Math.abs(L.spd).toFixed(2));
   $$('[data-dmslow]').forEach(b => b.setAttribute('aria-pressed', (b.dataset.dmslow === '1') === !!s.slow));
   $$('[data-comm]').forEach(b => b.setAttribute('aria-pressed', (b.dataset.comm === '1') === !!s.comm));
@@ -3859,6 +3935,9 @@ function syncDeep() {
 }
 /* 앱의 click · input 처리에서 부른다(처리했으면 true) */
 function deepClick(t, d) {
+  if (t.id === 'dmPause' || t.id === 'dmResume') { labAct(L => L.setPause(t.id === 'dmPause' ? !L.s.pause : false)); return true; }
+  if (d.dmpick) { labAct(L => L.pickDir(+d.dmpick)); return true; }
+  if (t.id === 'dmPassGap') { labAct(L => L.passGap()); return true; }
   if (d.dmslow) { labAct(L => L.setSlow(d.dmslow === '1')); return true; }
   if (d.dmfv) { labAct(L => L.setFv(d.dmfv)); return true; }
   if (d.dmg) { labAct(L => L.setGuide(L.s.g === +d.dmg ? 0 : +d.dmg)); return true; }
@@ -4412,6 +4491,8 @@ const ICONS = {
   flask: '<path d="M9 3h6m-5 0v6L4.5 19A2 2 0 0 0 6.3 22h11.4a2 2 0 0 0 1.8-3L14 9V3M7.5 15h9"/>',
   chevron: '<path d="m9 5.5 6.5 6.5L9 18.5"/>',
   next: '<path d="M5 12h13M13 6.5l5.5 5.5-5.5 5.5"/>',
+  pause: '<path d="M9 5.5v13M15 5.5v13"/>',
+  play: '<path d="M8 5.5v13l10-6.5Z"/>',
   navSwing: '<path d="M5 3.5v17M19 3.5v17M3.5 3.5h17"/><path d="M9 3.5v9.5h6V3.5"/><path d="M8 16.5h8" stroke-dasharray="2 2"/>',
   navCoil: '<rect x="2.5" y="9" width="6" height="6" rx="1"/><ellipse cx="15" cy="12" rx="2.6" ry="6.5"/><ellipse cx="18.5" cy="12" rx="2.6" ry="6.5"/>',
   navMotor: '<circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/>',
@@ -4974,7 +5055,7 @@ function openHelp() {
     <li><b>[심화] 전동기의 원리</b> — 코일을 전자석으로 보고, 코일의 극과 자석의 극 사이의 척력·인력이 코일을 어느 쪽으로 돌리는지 살펴봐요. ‘천천히 보기’·‘코일 잡기’·‘한 장면씩 넘기기’로 정류자가 전류 방향을 바꾸는 순간을 보고, 도는 방향을 예측해 확인해요.</li></ol>
     <p>장면의 빈 곳을 끌면 실험대를 돌려 볼 수 있고, ‘비스듬히·앞·옆’ 단추로 정해진 방향에서 볼 수 있어요.</p>
     <h3>단축키</h3>
-    <p class="keys"><kbd>F</kbd> 전체화면(나가기: <kbd>Esc</kbd>) · <kbd>D</kbd> 다크/라이트 · <kbd>H</kbd> 도움말 · <kbd>R</kbd> 학습 리포트 · <kbd>C</kbd> 결과 저장(실험 화면) · <kbd>Space</kbd> 전원 켜기/끄기 · <kbd>←</kbd><kbd>→</kbd> 전압 0.5 V씩 · <kbd>I</kbd> 전류 방향 바꾸기 · <kbd>M</kbd> 자석 바꾸기</p>
+    <p class="keys"><kbd>F</kbd> 전체화면(나가기: <kbd>Esc</kbd>) · <kbd>D</kbd> 다크/라이트 · <kbd>H</kbd> 도움말 · <kbd>R</kbd> 학습 리포트 · <kbd>C</kbd> 결과 저장(실험 화면) · <kbd>Space</kbd> 전원 켜기/끄기 · <kbd>←</kbd><kbd>→</kbd> 전압 0.5 V씩 · <kbd>I</kbd> 전류 방향 바꾸기 · <kbd>M</kbd> 자석 바꾸기 · <kbd>P</kbd> 일시정지([심화] 전동기의 원리)</p>
     <h3>결과 저장</h3>
     <p>실험 화면 오른쪽 위 ‘결과 저장’(<kbd>C</kbd>)을 누르면 지금 보이는 장면과 조건·결과가 담긴 PNG 한 장이 기기의 다운로드 폴더에 저장돼요(iPad는 저장 확인 창이 떠요).</p>
     <h3>모형의 조건과 한계</h3>
@@ -5294,6 +5375,7 @@ function bind() {
     else if (k === 'c' && isBench()) capture();
     else if (k === 'i' && sup) labAct(L2 => L2.reverse());
     else if (k === 'm' && sup) labAct(L2 => L2.flipMagnet());
+    else if (k === 'p' && S.screen === 'deep' && L instanceof DeepMotorLab) labAct(L2 => L2.setPause(!L2.s.pause));
     else if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && sup && !(t.matches && t.matches('input[type=range]'))) { e.preventDefault(); labAct(L2 => L2.setV(L2.s.V + (e.key === 'ArrowRight' ? .5 : -.5))); }
     else if (e.key === ' ' && sup && (t === document.body || t.id === 'main' || (t.closest && t.closest('.stage')))) { e.preventDefault(); labAct(L2 => L2.setOn(!L2.s.on)); }
   });
