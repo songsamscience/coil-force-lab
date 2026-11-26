@@ -591,7 +591,7 @@ dialog.drawer.sheet{--lift:0px}
 <script>
 /* ═════════════════ 공통: 도구 · 토큰 색 · 벡터 · 3D 투영 ═════════════════ */
 'use strict';
-const APP_VERSION = '1.5', APP_DATE = '2026-11-26';
+const APP_VERSION = '1.5.1', APP_DATE = '2026-11-27';
 const LAB_NAME = '전류가 흐르는 코일이 받는 힘';
 const NS = 'http://www.w3.org/2000/svg';
 const $ = (s, r = document) => r.querySelector(s);
@@ -3331,10 +3331,11 @@ class DeepMotorLab extends BenchLab {
       key: 'dm', label: '심화 전동기 실험 장면: 왼쪽과 오른쪽 자석 사이에서 코일을 감은 철심(전자석)이 회전축에 꽂혀 돌고, 앞쪽 정류자에 두 브러시가 닿아 있다',
       R: DM.R, Vmax: DM.Vmax, defV: 4, hand: false,
       views: { oblique: [.36, .5], front: [0, .05], top: [0, 1.25] }, box: [[-108, 0, -56], [108, 124, 100]],
-      state: { flip: false, comm: true, slow: true, hold: false, th: DM.th0, om: 0, fv: 'pole', g: 0 },
+      state: { flip: false, comm: true, slow: true, hold: false, holdU: false, th: DM.th0, om: 0, fv: 'pole', g: 0 },
       show: { field: true, cur: true, poles: true, grip: false },
     });
     this.spd = 0; this.swapT = 0; this.lastP = 0; this.runT = 0; this.turned = 0; this.recDone = false; this.tw = null;
+    this.stallT = 0; this.assistT = 0; this.assistGap = false; this.holdTip = false;
     this.resize();
   }
   /* 휴대폰: 전원 장치를 장면 아래 왼쪽에 둔다 — 위에 두면 집게 전선이 코일 앞을 가로지른다 */
@@ -3368,6 +3369,12 @@ class DeepMotorLab extends BenchLab {
   step(dt) {
     let act = this.stepCam(dt); const s = this.s, th0 = s.th, held = this.held();
     if (this.swapT > 0) { this.swapT = Math.max(0, this.swapT - dt); act = true; }
+    /* 시동 보조: 코일이 정류자의 틈(전류가 끊기는 자리)에 멈추면 스스로 출발하지 못한다 — 전류 방향을 바꾼 뒤 이 자리에 서는 일이 있다.
+       0.6초 넘게 멈춰 있으면 도는 방향으로 살짝 민다(‘전동기 원리’ 화면의 시동 보조와 같은 손의 도움 — 자기력이 아니다). */
+    if (this.assistT > 0) { this.assistT = Math.max(0, this.assistT - dt); act = true; }
+    const stall = !this.mini && s.on && s.comm && s.V >= .5 && !held && !this.tw && Math.abs(s.om) < .05;
+    this.stallT = stall ? this.stallT + dt : 0;
+    if (this.stallT > .6) { this.assistGap = this.inGap(); s.om = this.turnDir() * 4; this.stallT = 0; this.assistT = 2.2; this.changed(); act = true; }
     if (this.tw) {
       const w = this.tw; w.t = Math.min(1, w.t + dt / w.dur); s.th = wrapPi(w.from + (w.to - w.from) * ease(w.t)); s.om = 0; act = true;
       if (w.t >= 1) this.tw = null;
@@ -3400,14 +3407,23 @@ class DeepMotorLab extends BenchLab {
     return act;
   }
   resetRun() { this.runT = 0; this.turned = 0; this.recDone = false; }
-  setOn(v) { this.s.on = v; this.lastP = 0; this.changed(); }
-  reverse() { this.s.rev = !this.s.rev; this.lastP = 0; this.resetRun(); this.changed(); }
-  flipMagnet() { this.s.flip = !this.s.flip; this.resetRun(); this.changed(); }
+  setOn(v) { this.s.on = v; this.lastP = 0; this.stallT = 0; this.changed(); }
+  reverse() { this.s.rev = !this.s.rev; this.lastP = 0; this.resetRun(); this.stallT = 0; this.afterSwap(); this.changed(); }
+  flipMagnet() { this.s.flip = !this.s.flip; this.resetRun(); this.stallT = 0; this.afterSwap(); this.changed(); }
+  /* 전류 방향·자석을 바꾸면 바뀐 방향으로 도는 모습을 보여 준다. ‘원리 차례로 보기’ 단계를 보는 중이 아니면
+     장면 넘기기·각도 돌리기·끌기로 저절로 잡힌 코일은 놓아 준다(전엔 잡힌 채라 전류를 바꿔도 멈춰 있었다).
+     ‘코일 잡기’로 직접 잡은 코일은 그대로 두고(잡은 채 화살표를 비교할 수 있게) 놓는 단추를 한 번 알려 준다. */
+  afterSwap() {
+    const s = this.s; if (this.mini || !s.hold || s.g || (this.drag && this.drag.kind === 'spin')) return;
+    if (!s.holdU) { this.setHold(false); return; }
+    if (this.holdTip) return; this.holdTip = true;
+    toast('코일을 잡고 있어서 돌지 않아요. ‘코일 놓기’를 누르면 바뀐 방향으로 돌아요.', { action: '코일 놓기', onAction: () => { if (cur.lab === this) labAct(L => L.setHold(false)); } });
+  }
   setComm(v) { this.s.comm = v; this.lastP = 0; this.tw = null; this.swapT = 0; this.changed(); }
   setSlow(v) { this.s.slow = v; this.changed(); }
   setFv(v) { this.s.fv = v; this.changed(); }
   /* 코일을 놓을 때 정류자 틈에 있으면 돌던 기세만큼 살짝 밀어 준다(틈에서는 전류가 끊겨 스스로 출발하지 못한다) */
-  setHold(v) { const s = this.s; s.hold = v; this.tw = null; s.om = !v && s.on && s.V > 0 && this.inGap() ? this.turnDir() * 4 : 0; this.changed(); }
+  setHold(v) { const s = this.s; s.hold = v; s.holdU = v; this.holdTip = false; this.tw = null; this.stallT = 0; s.om = !v && s.on && s.V > 0 && this.inGap() ? this.turnDir() * 4 : 0; this.changed(); }
   setAngle(deg) { this.tw = null; this.s.hold = true; this.s.om = 0; this.s.th = wrapPi(deg * Math.PI / 180); this.changed(); }
   /* 원리 차례로 보기: g = 0(모두 보기) · 1~4(그 단계의 화살표만) */
   setGuide(g) { const s = this.s; s.g = clamp(g | 0, 0, 4); if (s.g && !s.on) { s.on = true; this.lastP = 0; } this.changed(); }
@@ -3423,8 +3439,8 @@ class DeepMotorLab extends BenchLab {
     s.hold = true; s.om = 0; this.changed();
   }
   reset() {
-    Object.assign(this.s, { on: false, V: 4, rev: false, flip: false, comm: true, slow: true, hold: false, th: DM.th0, om: 0, fv: 'pole', g: 0 });
-    this.spd = 0; this.tw = null; this.lastP = 0; this.swapT = 0; this.resetRun(); this.changed();
+    Object.assign(this.s, { on: false, V: 4, rev: false, flip: false, comm: true, slow: true, hold: false, holdU: false, th: DM.th0, om: 0, fv: 'pole', g: 0 });
+    this.spd = 0; this.tw = null; this.lastP = 0; this.swapT = 0; this.stallT = 0; this.assistT = 0; this.holdTip = false; this.resetRun(); this.changed();
   }
   /* ── 입력: 자석 누르기 · 코일 끌어서 돌리기 ── */
   planeAngle(ev) {                                                        // 화면 점 → 회전자 평면(z = 0)에서의 각도
@@ -3457,8 +3473,11 @@ class DeepMotorLab extends BenchLab {
     if (s.g && !this.mini) { const st = this.explain().steps[s.g - 1]; return { obs: `${'①②③④'[s.g - 1]} ${st.h}`, ex: st.t.replace(/<[^>]+>/g, '') }; }
     if (ph === 'off') return Math.abs(s.om) > .3 ? { obs: '전원을 끄면 코일은 더 이상 전자석이 아니에요.', ex: '돌던 코일은 마찰 때문에 곧 멈춰요.' } : { obs: '전원을 켜면 코일에 전류가 흘러 코일이 전자석(N극·S극)이 돼요.', ex: '★은 코일의 한쪽 끝을 알아보려고 붙인 표시예요 · ‘원리 차례로 보기’를 누르면 처음에 도는 방향을 한 단계씩 풀어 줘요.' };
     if (ph === 'zero') return { obs: '전압이 0 V라 코일에 전류가 흐르지 않아요.', ex: '전압 손잡이를 돌려 보세요.' };
+    if (this.assistT > 0 && !held && !this.tw) return this.assistGap
+      ? { obs: '시동 보조가 코일을 살짝 밀었어요 — 코일이 정류자의 틈에 멈춰 있었거든요.', ex: '이 자리에서는 브러시가 정류자의 틈에 닿아 전류가 끊겨 코일을 돌리는 힘이 없어요. 실제 전동기는 코일을 여러 개 써서 이런 자리를 없애요.' }
+      : { obs: '시동 보조가 코일을 살짝 밀었어요 — 코일을 돌리는 힘이 마찰보다 작은 자리에 멈춰 있었거든요.', ex: '전압을 높이면 코일을 돌리는 힘이 커져 이런 자리가 줄어요.' };
     if (ph === 'gap') {
-      if (still && !held) return { obs: '코일이 정류자의 틈에서 멈췄어요 — 전류가 끊겨 코일을 돌리는 힘이 없어요.', ex: '코일을 살짝 끌어서 돌려 주면 다시 돌아요. 실제 전동기는 코일을 여러 개 써서 이런 자리를 없애요.' };
+      if (still && !held) return { obs: '코일이 정류자의 틈에서 멈췄어요 — 전류가 끊겨 코일을 돌리는 힘이 없어요.', ex: s.V >= .5 ? '곧 시동 보조가 살짝 밀어 줘요. 실제 전동기는 코일을 여러 개 써서 이런 자리를 없애요.' : '전압을 0.5 V보다 높이면 시동 보조가 살짝 밀어 줘요. 실제 전동기는 코일을 여러 개 써서 이런 자리를 없애요.' };
       return { obs: '코일의 끝이 자석의 극과 마주 본 순간 — 브러시가 정류자의 틈에 닿아 전류가 잠깐 끊겨요.', ex: '틈을 지나면 전류가 반대 방향으로 흘러 코일의 N극과 S극이 서로 바뀌어요. 돌고 있던 코일은 그 기세로 이 자리를 지나가요.' };
     }
     if (ph === 'lock') return { obs: '코일의 N극과 자석의 S극이 마주 보고 붙잡혀 멈췄어요.', ex: '인력과 척력이 코일의 축과 한 줄로 놓여 코일을 돌리지 못해요. 여기서 전류 방향을 바꿔 주는 것이 정류자가 하는 일이에요.' };
@@ -3468,7 +3487,7 @@ class DeepMotorLab extends BenchLab {
     if (held || this.tw) return { obs: why, ex: `${wire ? '⊙는 전류가 나오는 쪽, ⊗는 들어가는 쪽이에요.' : big}${this.tw || s.g ? '' : ' ‘코일 놓기’를 누르면 돌아요.'}` };
     if (this.swapT > 0) return { obs: '정류자가 전류 방향을 바꿨어요 → 코일의 N극과 S극이 바뀌었어요.', ex: '마주 보던 다른 극이 같은 극이 되어 다시 밀려나요. 그래서 계속 같은 방향으로 돌아요.' };
     if (!s.comm) return { obs: '정류자가 없어 전류 방향이 그대로예요 — 코일이 흔들리다가 다른 극끼리 마주 보는 자리에 멈춰요.', ex: big };
-    if (still) return { obs: '코일을 돌리는 힘이 마찰을 이기지 못해 멈춰 있어요.', ex: '전압을 높이거나 코일을 살짝 끌어서 돌려 보세요.' };
+    if (still) return { obs: '코일을 돌리는 힘이 마찰을 이기지 못해 멈춰 있어요.', ex: s.V >= .5 ? '곧 시동 보조가 살짝 밀어 줘요. 전압을 높이면 이런 자리가 줄어요.' : '전압을 높여 보세요 — 0.5 V보다 높으면 시동 보조가 살짝 밀어 줘요.' };
     if (!s.slow) return { obs: `코일이 앞에서 볼 때 ${dir}으로 돌아요 · 1초에 ${rps.toFixed(2)}바퀴`, ex: '‘천천히 보기’나 ‘코일 잡기’로 척력·인력과 극이 바뀌는 순간을 살펴보세요.' };
     return { obs: why, ex: wire ? '도선이 받는 힘으로 보아도 같은 방향으로 돌아요.' : big };
   }
