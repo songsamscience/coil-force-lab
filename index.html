@@ -687,7 +687,7 @@ dialog.drawer.sheet{--lift:0px}
 <script>
 /* ═════════════════ 공통: 도구 · 토큰 색 · 벡터 · 3D 투영 ═════════════════ */
 'use strict';
-const APP_VERSION = '1.7.1', APP_DATE = '2026-12-01';
+const APP_VERSION = '1.7.2', APP_DATE = '2026-12-01';
 const LAB_NAME = '전류가 흐르는 코일이 받는 힘';
 const NS = 'http://www.w3.org/2000/svg';
 const $ = (s, r = document) => r.querySelector(s);
@@ -3066,7 +3066,8 @@ class CoilMagLab extends BenchLab {
     for (let i = 0; i < 8; i++) { const seg = []; for (let j = 0; j <= 4; j++) seg.push(f.P((i * 4 + j) / N * Math.PI * 2)); D.tube(seg, 4, cu, { stripes: '1.5 2.5' }); }
     for (const [x, t] of [[-22, 100], [22, 80]]) D.rod([x, CM.pivotY, 0], f.P(t * Math.PI / 180, CM.ringR), .9, C('--enamel'), { seg: 2, minw: 1.4 });
     const grip = this.hasHand();                 // 손을 겹치면 극·전류 화살표·힘은 sceneGrip()이 손 위에 그린다
-    if (s.show.poles && !grip) {
+    /* 코일의 극은 전류가 흐를 때만 생긴다(v1.7.2, 사용자 요청) — 전원이 꺼져 있거나 0 V면 N·S 표시를 그리지 않는다 */
+    if (s.show.poles && !grip && this.current() > 1e-7) {
       const front = this.cdir() > 0 ? 'N' : 'S', back = front === 'N' ? 'S' : 'N';
       for (const [side, p] of [[1, front], [-1, back]]) {
         const q = V.madd(f.c, f.n, side * 9), Q = cam.P(q), col = T(p === 'N' ? '--pole-n' : '--pole-s');
