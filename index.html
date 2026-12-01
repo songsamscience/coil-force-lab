@@ -284,6 +284,8 @@ input[type=range]{cursor:pointer}
 .c-cur{color:var(--cur)!important}.c-push{color:var(--force)!important}.c-pull{color:var(--pull)!important}
 /* v1.7 · 두 오른손 비교 · 힘의 방향 연습 */
 .c-field{color:var(--field)!important}
+.hand-order .ho-more{margin-left:6px;padding:2px 7px;border:1px solid var(--line-2);border-radius:var(--r-full);font:600 12px/1.2 var(--font-ui);color:var(--text-2)}
+.hand-order .seg{margin-top:8px}
 .cmp-tw{overflow-x:auto;margin:2px 0 8px}
 .cmp-t{width:100%;border-collapse:collapse;font-size:13px;line-height:1.45}
 .cmp-t th,.cmp-t td{padding:7px 6px;border-bottom:1px solid var(--line-1);text-align:left;vertical-align:top}
@@ -609,6 +611,39 @@ dialog.drawer.sheet{--lift:0px}
 .direction-badge strong{color:var(--force);display:block}.direction-badge span,.direction-badge small{display:block}.direction-badge small{color:var(--text-2);font-size:11px}
 .bench-head{align-items:flex-start}.bh-tools{gap:7px}.tool{min-height:36px}.meter{border-radius:12px}.bench,.panel{box-shadow:var(--shadow-2)}
 @media(max-width:900px){.direction-badge{font-size:11px;padding:7px 10px}.direction-badge small{font-size:10px}.tool{padding:0 8px}}
+/* v1.7.1 (2026-12-01) · 태블릿 가로 · 세로가 짧은 화면에서 실험 장면을 크게
+   태블릿을 가로로 돌리면(861~1180px) 조작판이 최소 360px로 고정되고 제목 줄이 3줄, 도구 줄이 4줄이 되어
+   장면이 532×338(주소창까지 있으면 532×260)으로 작아졌다. 조작판을 좁히고 제목 줄은 한 줄(목표 글은 말줄임),
+   도구 단추는 촘촘하게(너비 1280px 이하) — 세로가 짧은 화면(720px 이하: 주소창이 있는 크롬북 1366×650 등)에도 같은 촘촘함을 쓴다.
+   1366×768 PC 화면은 v1.7 그대로 */
+@media (min-width:861px) and (max-width:1180px){
+  :root{--panel-w:clamp(288px,29vw,400px)}
+  main{padding:8px 10px 10px}
+  .lab{gap:8px}
+  .lab-grid{gap:10px}
+  .panel-scroll{padding:10px 12px 12px}
+  .panel-foot{padding:8px 12px 10px}
+}
+@media (min-width:861px) and (max-width:1280px),(min-width:861px) and (max-height:720px){
+  .lab-head{flex-wrap:nowrap;min-height:32px}
+  .lab-head h1{white-space:nowrap;flex:none}
+  .lab-head .goal{flex:1 1 0;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .head-seg{flex:none}
+  .bench-head{padding:5px 6px 5px 8px;gap:6px;align-items:center}
+  .bh-tools{gap:5px}
+  .tool{padding:0 8px;gap:5px}
+  .seg button{padding:0 8px}
+  .bh-note{display:none}
+  .tool.save{width:36px;padding:0;justify-content:center;flex:none}
+  .tool.save span{display:none}
+  .bh-tools .seg[aria-label="손 법칙 고르기"]{display:none}   /* 촘촘한 화면: 같은 단추가 조작판의 ‘손 법칙으로 힘의 방향 확인’ 칸에도 있다 */
+}
+@media (min-width:861px) and (max-height:720px){
+  :root{--top-h:50px}
+  main{padding-top:8px;padding-bottom:10px}
+  .lab{gap:8px}
+  .status{padding:8px 14px;min-height:56px}
+}
 </style>
 </head>
 <body>
@@ -652,7 +687,7 @@ dialog.drawer.sheet{--lift:0px}
 <script>
 /* ═════════════════ 공통: 도구 · 토큰 색 · 벡터 · 3D 투영 ═════════════════ */
 'use strict';
-const APP_VERSION = '1.7', APP_DATE = '2026-11-30';
+const APP_VERSION = '1.7.1', APP_DATE = '2026-12-01';
 const LAB_NAME = '전류가 흐르는 코일이 받는 힘';
 const NS = 'http://www.w3.org/2000/svg';
 const $ = (s, r = document) => r.querySelector(s);
@@ -4210,7 +4245,7 @@ class RuleLab {
   layout() {
     const w = this.W, h = this.H;
     if (this.o.noHand) return { app: { x: 8, y: 8, w: w - 16, h: h - 16 } };
-    if (w >= h * 1.15) { const s = Math.round(w * .55); return { app: { x: 8, y: 8, w: s - 16, h: h - 16 }, hand: { x: s + 6, y: 10, w: w - s - 16, h: h - 20 } }; }
+    if (w >= h * 1.15) { const s = Math.round(w * (w < 760 ? .6 : .55)); return { app: { x: 8, y: 8, w: s - 16, h: h - 16 }, hand: { x: s + 6, y: 10, w: w - s - 16, h: h - 20 } }; }
     const s = Math.round(h * .52); return { app: { x: 6, y: 6, w: w - 12, h: s - 10 }, hand: { x: 8, y: s + 4, w: w - 16, h: h - s - 12 } };
   }
   gizmo(D, x, y) {
@@ -4275,7 +4310,7 @@ class RuleLab {
       if (!winShowsF) names[2] = `${words.f[2]}·힘?`;
       /* 손 그림이 있으면 그림으로(같은 카메라 방향에서 본 손을 골라 돌림), 없으면 3D 손 모형 */
       const o0 = hc.P([0, 0, 0]);
-      const art = hasHandArt(s.kind) ? handArtSVG({ kind: s.kind, frame: fr, cam: hc, at: [o0.x, o0.y], mm: hc.s * (this.narrow && !this.mini ? 1.25 : 1.55), names, alen: this.narrow ? 44 : 58, aw: 3.2, bounds: { x0: hb.x + 6, y0: hb.y + 30, x1: hb.x + hb.w - 6, y1: hb.y + hb.h - 6 } }) : null;
+      const art = hasHandArt(s.kind) ? handArtSVG({ kind: s.kind, frame: fr, cam: hc, at: [o0.x, o0.y], mm: hc.s * (hb.y > Lr.app.y + Lr.app.h - 12 && !this.mini ? 1.25 : 1.55), names, alen: this.narrow ? 44 : 58, aw: 3.2, bounds: { x0: hb.x + 6, y0: hb.y + 30, x1: hb.x + hb.w - 6, y1: hb.y + hb.h - 6 } }) : null;
       if (!art) drawHand(H, { kind: s.kind, frame: fr, at: [0, 0, 0], alen: 60, aw: 3, names });
       let title = this.practice() ? `${words.title} · 손이 저절로 맞춰져요` : `내 ${words.hand} (${words.title})`;
       if (this.mini) title = words.title;
@@ -5858,7 +5893,7 @@ function isBench() { return S.screen !== 'quiz'; }
 function labShell(id, o) {
   const sc = SCREEN_BY[id];
   return `<section class="lab lab-${id}">
-    <header class="lab-head"><h1>${o.title || sc.title}</h1><p class="goal">${o.goal || sc.goal}</p>${o.headExtra || ''}</header>
+    <header class="lab-head"><h1>${o.title || sc.title}</h1><p class="goal" title="${esc((o.goal || sc.goal).replace(/<[^>]+>/g, ''))}">${o.goal || sc.goal}</p>${o.headExtra || ''}</header>
     <div class="lab-grid">
       <div class="bench">
         <div class="bench-head"><div class="bh-tools">${o.tools || ''}</div>
@@ -5941,14 +5976,24 @@ function syncCommon() {
   $$('[data-view]').forEach(b => b.setAttribute('aria-pressed', b.dataset.view === L.view));
   $$('[data-show]').forEach(c => { c.checked = !!s.show[c.dataset.show]; });
   $$('[data-rule]').forEach(b => b.setAttribute('aria-pressed', b.dataset.rule === s.rule));
+  $$('.hand-order [data-hstep]').forEach(li => { const st = s.show.hand && li.dataset.hstep === s.rule ? 'ok' : ''; if (li.dataset.state !== st) li.dataset.state = st; });
 }
 function setStatus() {
   const L = cur.lab; if (!L) return;
   const o = L.observe(), el = $('#status'), h = `<b>${esc(o.obs)}</b>${o.ex ? ` <span class="ex">${esc(o.ex)}</span>` : ''}`;
   if (el.dataset.h !== h) { el.dataset.h = h; el.innerHTML = h; }
 }
-const ruleSeg = () => `<div class="seg" role="group" aria-label="손 법칙 고르기"><button data-rule="right" aria-pressed="true" title="교과서의 오른손바닥 법칙: 엄지 = 전류, 네 손가락 = 자기장, 손바닥 = 힘">오른손바닥</button><button data-rule="left" aria-pressed="false" title="플레밍 왼손 법칙: 검지 = 자기장, 중지 = 전류, 엄지 = 힘">플레밍 왼손</button></div>`;
+const ruleSeg = () => `<div class="seg" role="group" aria-label="손 법칙 고르기"><button data-rule="right" aria-pressed="true" title="기본 · 교과서의 오른손바닥 법칙: 엄지 = 전류, 네 손가락 = 자기장, 손바닥 = 힘">오른손바닥(기본)</button><button data-rule="left" aria-pressed="false" title="선택 · 플레밍 왼손 법칙: 검지 = 자기장, 중지 = 전류, 엄지 = 힘">플레밍 왼손(선택)</button></div>`;
 
+/* 손 법칙 차례(v1.7.1, 사용자 요청 “전기 그네는 오른손바닥 법칙이 기본, 플레밍 왼손은 선택”):
+   ‘실험에 손 겹치기’는 늘 오른손바닥 법칙(기본)으로 시작하고, 플레밍 왼손은 도구 줄이나 이 칸의 단추로 골라서(선택) 본다 */
+function handOrderSection() {
+  return `<section class="pg hand-order"><div class="pg-row"><h2 class="pg-title">손 법칙으로 힘의 방향 확인</h2><button class="linkbtn" data-theory="rule">${icon('book')}이론</button></div>
+    <ol class="steps">
+      <li class="step" data-hstep="right"><h3><span class="cn">1</span>먼저 · 오른손바닥 법칙<span class="ho-more">기본</span></h3><p>엄지 = <span class="c-cur">전류</span>, 네 손가락 = <span class="c-field">자기장</span> → 손바닥이 향하는 쪽 = <span class="c-push">힘</span>. 도구 줄의 ‘실험에 손 겹치기’를 눌러 확인해요.</p></li>
+      <li class="step" data-hstep="left"><h3><span class="cn">2</span>나중에 · 플레밍 왼손 법칙<span class="ho-more">선택</span></h3><p>검지 = 자기장, 중지 = 전류 → 엄지 = 힘. ‘플레밍 왼손(선택)’을 누르면 장면의 손이 왼손으로 바뀌어요. 오른손바닥 법칙과 같은 방향이 나오는지 견주어 봐요.</p>${ruleSeg()}</li>
+    </ol></section>`;
+}
 /* ═══════════ ① 전기 그네 · 알루미늄 포일 ═══════════ */
 const SW_ROWS = [['1|0', '과정 2', '처음 연결'], ['-1|0', '과정 3', '전류 방향 반대'], ['1|1', '과정 4', 'N극·S극 위치 바꿈'], ['-1|1', '더 해 보기', '둘 다 바꿈']];
 const FO_ROWS = [['1|0', '과정 1', '처음 연결'], ['-1|0', '과정 2', '전류 방향 반대'], ['1|1', '더 해 보기', 'N극·S극 위치 바꿈'], ['-1|1', '더 해 보기', '둘 다 바꿈']];
@@ -5962,9 +6007,10 @@ function buildSwing() {
         <p class="legend">${foil ? '스위치를 켜면 포일이 멈춘 뒤 자동으로 적혀요.' : '가 = 자석 안쪽(뒤) · 나 = 자석 바깥쪽(앞) · 그네가 멈추면 자동으로 적혀요.'}</p>
         <div id="recTable"></div></section>
       ${foil ? '' : `<section class="pg"><div class="pg-row"><h2 class="pg-title">과정 5 · 전류 세기와 그네</h2><button class="linkbtn" id="clrI">${icon('trash')}지우기</button></div><div id="recI"></div></section>`}
+      ${handOrderSection()}
       ${showGroup(foil ? [['field', '자기장', '--field'], ['cur', '전류', '--cur'], ['force', '힘', '--force']] : [['field', '자기장', '--field'], ['cur', '전류', '--cur'], ['force', '힘', '--force'], ['ghost', '직전 위치']])}
     </div>
-    <div class="panel-foot"><div class="foot-row">${ruleSeg()}<button class="btn ghost small" id="labReset">${icon('reset')}<span>처음으로</span></button></div></div>`;
+    <div class="panel-foot"><div class="foot-row"><button class="btn ghost small" id="labReset">${icon('reset')}<span>처음으로</span></button></div></div>`;
   $('#main').innerHTML = labShell('swing', {
     title: foil ? '알루미늄 포일' : '전기 그네', headExtra: seg,
     goal: foil ? '말굽자석 사이 알루미늄 포일에 전류를 흘려 <b>포일이 휘는 방향</b>을 관찰해요' : undefined,
@@ -6043,9 +6089,10 @@ function buildMotor() {
         <p class="help">시동 보조는 손으로 살짝 미는 동작입니다. 힘의 방향과 실제 운동 방향은 관성 때문에 일시적으로 다를 수 있어요. 실제 단일 코일 전동기는 정류자 틈에서 스스로 출발하지 못할 수 있어요. 회전 수치는 교육용 모형의 값입니다. <a href="https://openstax.org/books/university-physics-volume-2/pages/11-5-force-and-torque-on-a-current-loop" target="_blank" rel="noopener noreferrer">원리 참고</a></p></section>
       <section class="pg"><div class="pg-row"><h2 class="pg-title">회전 기록 <span class="count num" id="recCount"></span></h2><button class="linkbtn" id="clrM">${icon('trash')}지우기</button></div>
         <p class="legend">정류자가 있을 때 일정하게 돌면 자동으로 적혀요 · 방향은 앞에서 볼 때.</p><div id="recTable"></div></section>
+      ${handOrderSection()}
       ${showGroup([['field', '자기장', '--field'], ['cur', '전류', '--cur'], ['force', '힘', '--force'], ['poles', '코일의 극']])}
     </div>
-    <div class="panel-foot"><div class="foot-row">${ruleSeg()}<button class="btn ghost small" id="labReset">${icon('reset')}<span>처음으로</span></button></div></div>`;
+    <div class="panel-foot"><div class="foot-row"><button class="btn ghost small" id="labReset">${icon('reset')}<span>처음으로</span></button></div></div>`;
   $('#main').innerHTML = labShell('motor', {
     tools: powerTools(`<button class="tool" id="tFlip" title="두 자석의 N극·S극 위치를 바꿔요 (M)">${icon('magnet')}<span>자석 바꾸기</span></button>`) + viewSeg(['oblique', 'front', 'top'], ['비스듬히', '앞', '위']) + handTool(),
     panel, panelLabel: '전원 장치와 회전 기록', ar: '5 / 4',
